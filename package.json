@@ -1,0 +1,46 @@
+{
+  "name": "t3-wisksync-bridge",
+  "version": "0.1.0",
+  "description": "Local-first bridge to unify projects, threads, cross-agent handoffs, shared context, folder trust, and MCP servers across Claude Code, Codex, Antigravity, OpenCode, and T3 Code.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "t3-wisksync": "bin/t3-wisksync.mjs"
+  },
+  "scripts": {
+    "start": "node bin/t3-wisksync.mjs",
+    "test": "node --test \"tests/*.test.mjs\"",
+    "test:bun": "bun test tests",
+    "doctor": "node bin/t3-wisksync.mjs doctor"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "keywords": [
+    "t3-code",
+    "claude-code",
+    "codex",
+    "antigravity",
+    "opencode",
+    "acp",
+    "mcp",
+    "ai-agents",
+    "session-sync",
+    "local-first"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/elwiski/t3-wisksync-bridge.git"
+  },
+  "homepage": "https://github.com/elwiski/t3-wisksync-bridge#readme",
+  "bugs": {
+    "url": "https://github.com/elwiski/t3-wisksync-bridge/issues"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "README.md",
+    "ROADMAP.md",
+    "LICENSE"
+  ]
+}
