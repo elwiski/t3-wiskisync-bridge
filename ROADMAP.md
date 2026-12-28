@@ -1,4 +1,4 @@
-# Roadmap and Architecture (`t3-agent-bridge`)
+# Roadmap and Architecture (`t3-wisksync`)
 
 ## Goals
 

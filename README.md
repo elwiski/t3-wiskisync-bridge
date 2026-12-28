@@ -1,4 +1,4 @@
-# t3-agent-bridge
+# t3-wisksync
 
 Local-first, zero-API-credit bridge that keeps **Claude Code**, **Codex**, **Antigravity**, **OpenCode**, and **T3 Code** working as one unified workspace.
 
