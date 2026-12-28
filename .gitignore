@@ -1,0 +1,12 @@
+node_modules/
+dist/
+lib/
+__pycache__/
+*.pyc
+.venv/
+.sync.lock
+*.log
+AGENT_CONTEXT.md
+CONTEXTO_BODEGA.md
+.DS_Store
+Thumbs.db
