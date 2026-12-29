@@ -72,7 +72,52 @@ function setupSyntheticWorkspace() {
     ].join('\n') + '\n',
   )
 
-  // Synthetic T3 Code SQLite DB with Antigravity thread
+  // Synthetic Claude Code subagent (should be skipped by default)
+  const claudeSubDir = path.join(claudeDir, 'claude-1', 'subagents')
+  fs.mkdirSync(claudeSubDir, { recursive: true })
+  fs.writeFileSync(
+    path.join(claudeSubDir, 'agent-sub-1.jsonl'),
+    `${JSON.stringify({
+      type: 'user',
+      sessionId: 'claude-sub-1',
+      cwd: repoB,
+      timestamp: '2026-12-28T11:06:00Z',
+      message: { content: 'Internal subagent prompt' },
+    })}\n`,
+  )
+
+  // Synthetic Antigravity DB with real workspace_uris + nesting_depth schema
+  const agyDir = path.join(homes.gemini, 'antigravity')
+  fs.mkdirSync(agyDir, { recursive: true })
+  const adb = new DatabaseSync(path.join(agyDir, 'conversation_summaries.db'))
+  adb.exec(`
+    CREATE TABLE conversation_summaries (
+      conversation_id TEXT, title TEXT, preview TEXT, raw_summary TEXT,
+      workspace_uris TEXT, last_modified_time TEXT, nesting_depth INTEGER
+    );
+  `)
+  const uriA = `file:///${repoA.replace(/\\/g, '/')}`
+  adb.prepare('INSERT INTO conversation_summaries VALUES (?,?,?,?,?,?,?)').run(
+    'agy-1',
+    'Architecture Review',
+    'Reviewed modular bridge design',
+    'Reviewed modular bridge design',
+    JSON.stringify([uriA]),
+    '2026-12-28T12:30:00Z',
+    0,
+  )
+  adb.prepare('INSERT INTO conversation_summaries VALUES (?,?,?,?,?,?,?)').run(
+    'agy-sub',
+    'Nested Subagent',
+    'Should be ignored',
+    '',
+    JSON.stringify([uriA]),
+    '2026-12-28T12:31:00Z',
+    1,
+  )
+  adb.close()
+
+  // Synthetic T3 Code SQLite DB with Antigravity thread (real payload_json schema!)
   const t3User = path.join(homes.t3, 'userdata')
   fs.mkdirSync(t3User, { recursive: true })
   const db = new DatabaseSync(path.join(t3User, 'statev2.sqlite'))
@@ -88,7 +133,7 @@ function setupSyntheticWorkspace() {
       thread_id TEXT, provider TEXT, provider_session_id TEXT, provider_instance_id TEXT, updated_at TEXT
     );
     CREATE TABLE orchestration_v2_projection_messages (
-      thread_id TEXT, role TEXT, text TEXT, created_at TEXT
+      thread_id TEXT, role TEXT, payload_json TEXT, created_at TEXT
     );
   `)
   db.prepare('INSERT INTO projection_projects VALUES (?,?,?,?,NULL)').run(
@@ -116,7 +161,7 @@ function setupSyntheticWorkspace() {
   db.prepare('INSERT INTO orchestration_v2_projection_messages VALUES (?,?,?,?)').run(
     't3-thread-1',
     'user',
-    'Create warm amber palette for cards',
+    JSON.stringify({ text: 'Create warm amber palette for cards' }),
     '2026-12-28T12:01:00Z',
   )
   db.close()
@@ -124,15 +169,18 @@ function setupSyntheticWorkspace() {
   return { root, repoA, repoB, homes }
 }
 
-test('collectProjectThreads and mergeThreads unify Codex, Claude, and T3/Antigravity cleanly', () => {
+test('collectProjectThreads and mergeThreads unify Codex, Claude, Antigravity, and T3 cleanly', () => {
   const { root, repoA, repoB, homes } = setupSyntheticWorkspace()
   try {
     const threads = collectProjectThreads([repoA, repoB], homes)
-    assert.equal(threads.length, 3)
+    // 4 main threads (Claude subagent and Antigravity nested subagent filtered out!)
+    assert.equal(threads.length, 4)
     const badges = threads.map((t) => t.providerBadge)
     assert.ok(badges.includes('Codex'))
     assert.ok(badges.includes('Claude Code'))
+    assert.ok(badges.includes('Antigravity'))
     assert.ok(badges.includes('T3 / Antigravity'))
+    assert.equal(threads.some((t) => t.id === 'claude-sub-1' || t.id === 'agy-sub'), false)
 
     const dry = mergeThreads({
       projectDir: repoA,
@@ -142,11 +190,13 @@ test('collectProjectThreads and mergeThreads unify Codex, Claude, and T3/Antigra
       homes,
     })
     assert.equal(dry.mode, 'dry-run')
-    assert.equal(dry.selectedCount, 3)
+    assert.equal(dry.selectedCount, 4)
     assert.equal(fs.existsSync(dry.outputFile), false)
     assert.match(dry.markdown, /\[Codex\]/)
     assert.match(dry.markdown, /\[Claude Code\]/)
+    assert.match(dry.markdown, /\[Antigravity\]/)
     assert.match(dry.markdown, /\[T3 \/ Antigravity\]/)
+    assert.match(dry.markdown, /Create warm amber palette for cards/)
 
     const applied = mergeThreads({
       projectDir: repoA,

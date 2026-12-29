@@ -214,7 +214,8 @@ async function main() {
       }
       for (const t of r.threads) {
         const stamp = String(t.updatedAt || '').slice(0, 16).replace('T', ' ')
-        console.log(`  #${t.index} [${t.ref}] [${t.providerBadge}] (${stamp}) ${t.title}`)
+        const stateTag = t.syncState === 'local-only' ? 'local' : 'T3'
+        console.log(`  #${t.index} [${t.ref}] [${t.providerBadge} | ${stateTag}] (${stamp}) ${t.title}`)
       }
     })
     return

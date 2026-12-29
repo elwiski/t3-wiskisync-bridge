@@ -30,7 +30,7 @@ function extractContentText(content) {
   return parts.join(' ')
 }
 
-function walkJsonlFiles(dir, out = []) {
+function walkJsonlFiles(dir, out = [], { includeSubagents = false } = {}) {
   if (!safeStat(dir)?.isDirectory()) return out
   let entries = []
   try {
@@ -40,8 +40,12 @@ function walkJsonlFiles(dir, out = []) {
   }
   for (const entry of entries) {
     const full = path.join(dir, entry.name)
-    if (entry.isDirectory()) walkJsonlFiles(full, out)
-    else if (entry.isFile() && entry.name.endsWith('.jsonl')) out.push(full)
+    if (entry.isDirectory()) {
+      if (!includeSubagents && entry.name.toLowerCase() === 'subagents') continue
+      walkJsonlFiles(full, out, { includeSubagents })
+    } else if (entry.isFile() && entry.name.endsWith('.jsonl')) {
+      out.push(full)
+    }
   }
   return out
 }
@@ -132,12 +136,28 @@ export function loadT3Threads(homes = defaultHomes()) {
         }
       }
 
-      const msgStmt = tables.has('orchestration_v2_projection_messages')
-        ? db.prepare(
+      let msgStmt = null
+      let msgUsesPayload = false
+      if (tables.has('orchestration_v2_projection_messages')) {
+        const msgCols = new Set(
+          db
+            .prepare('PRAGMA table_info(orchestration_v2_projection_messages)')
+            .all()
+            .map((c) => c.name),
+        )
+        if (msgCols.has('payload_json')) {
+          msgUsesPayload = true
+          msgStmt = db.prepare(
+            `SELECT role, payload_json, created_at FROM orchestration_v2_projection_messages
+             WHERE thread_id = ? ORDER BY created_at DESC LIMIT 12`,
+          )
+        } else if (msgCols.has('text')) {
+          msgStmt = db.prepare(
             `SELECT role, text, created_at FROM orchestration_v2_projection_messages
              WHERE thread_id = ? ORDER BY created_at DESC LIMIT 12`,
           )
-        : null
+        }
+      }
 
       const rows = db
         .prepare(
@@ -157,11 +177,20 @@ export function loadT3Threads(homes = defaultHomes()) {
           try {
             const mRows = msgStmt.all(r.thread_id).reverse()
             turns = mRows
-              .map((m) => ({
-                role: m.role === 'assistant' ? 'assistant' : 'user',
-                text: cleanText(m.text, 600),
-                timestamp: m.created_at || '',
-              }))
+              .map((m) => {
+                let rawText = m.text || ''
+                if (msgUsesPayload && m.payload_json) {
+                  try {
+                    const parsed = JSON.parse(m.payload_json)
+                    rawText = parsed?.text || parsed?.content || ''
+                  } catch {}
+                }
+                return {
+                  role: m.role === 'assistant' ? 'assistant' : 'user',
+                  text: cleanText(rawText, 600),
+                  timestamp: m.created_at || '',
+                }
+              })
               .filter((m) => m.text)
           } catch {}
         }
@@ -169,7 +198,9 @@ export function loadT3Threads(homes = defaultHomes()) {
           id: String(r.thread_id),
           source: 't3',
           provider: String(rawProvider),
+          providerSessionId: pInfo?.provider_session_id ? String(pInfo.provider_session_id) : null,
           providerBadge: `T3 / ${providerBadge(rawProvider)}`,
+          syncState: 'in-t3',
           projectId: String(r.project_id),
           cwd: proj?.workspaceRoot || '',
           allCwds: proj ? [proj.workspaceRoot, ...proj.trackedFolders] : [],
@@ -292,20 +323,24 @@ export function loadCodexSessions(homes = defaultHomes(), { maxTurns = 10 } = {}
   return sessions.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
 }
 
-export function loadClaudeSessions(homes = defaultHomes(), { maxTurns = 10 } = {}) {
+export function loadClaudeSessions(
+  homes = defaultHomes(),
+  { maxTurns = 10, includeSubagents = false } = {},
+) {
   const projectsDir = path.join(homes.claude, 'projects')
   const sessions = []
 
-  for (const file of walkJsonlFiles(projectsDir)) {
+  for (const file of walkJsonlFiles(projectsDir, [], { includeSubagents })) {
     try {
       const { head, tail } = readHeadTailLines(file)
       let cwd = ''
       let id = path.basename(file, '.jsonl')
       let createdAt = ''
+      let customTitle = ''
       let firstUser = ''
       const recentTurns = []
 
-      for (const line of head.slice(0, 80)) {
+      for (const line of head) {
         if (!line.trim()) continue
         let obj
         try {
@@ -316,7 +351,10 @@ export function loadClaudeSessions(homes = defaultHomes(), { maxTurns = 10 } = {
         cwd = obj.cwd || cwd
         id = obj.sessionId || id
         createdAt = obj.timestamp || createdAt
-        if (obj.type === 'user' && obj.message) {
+        if ((obj.type === 'custom-title' || obj.type === 'summary') && (obj.customTitle || obj.summary)) {
+          customTitle = cleanText(obj.customTitle || obj.summary, 140)
+        }
+        if (obj.type === 'user' && obj.message && !obj.isMeta) {
           const raw = extractContentText(obj.message.content)
           const cleaned = cleanText(raw, 220)
           if (!firstUser && !isNoisePrompt(raw, cleaned)) firstUser = cleaned
@@ -332,7 +370,14 @@ export function loadClaudeSessions(homes = defaultHomes(), { maxTurns = 10 } = {
         } catch {
           continue
         }
-        if ((obj.type === 'user' || obj.type === 'assistant') && obj.message) {
+        if (
+          !customTitle &&
+          (obj.type === 'custom-title' || obj.type === 'summary') &&
+          (obj.customTitle || obj.summary)
+        ) {
+          customTitle = cleanText(obj.customTitle || obj.summary, 140)
+        }
+        if ((obj.type === 'user' || obj.type === 'assistant') && obj.message && !obj.isMeta) {
           const role = obj.type
           const raw = extractContentText(obj.message.content)
           const cleaned = cleanText(raw, 500)
@@ -349,6 +394,8 @@ export function loadClaudeSessions(homes = defaultHomes(), { maxTurns = 10 } = {
       }
 
       if (!cwd) continue
+      const orderedTurns = recentTurns.reverse()
+      const fallbackTurn = orderedTurns.find((t) => t.role === 'user')?.text || orderedTurns[0]?.text || ''
       const stat = safeStat(file)
       const updatedAt = stat ? new Date(stat.mtimeMs).toISOString() : createdAt
       sessions.push({
@@ -358,10 +405,10 @@ export function loadClaudeSessions(homes = defaultHomes(), { maxTurns = 10 } = {
         providerBadge: 'Claude Code',
         cwd: displayPath(cwd),
         allCwds: [displayPath(cwd)],
-        title: cleanText(firstUser || id, 140),
+        title: cleanText(customTitle || firstUser || fallbackTurn || id, 140),
         createdAt: createdAt || updatedAt,
         updatedAt,
-        turns: recentTurns.reverse(),
+        turns: orderedTurns,
         filePath: file,
         resumeCmd: `claude --resume ${id}`,
       })
@@ -371,7 +418,7 @@ export function loadClaudeSessions(homes = defaultHomes(), { maxTurns = 10 } = {
   return sessions.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
 }
 
-export function loadAntigravitySessions(homes = defaultHomes()) {
+export function loadAntigravitySessions(homes = defaultHomes(), { includeSubagents = false } = {}) {
   const dbPath = path.join(homes.gemini, 'antigravity', 'conversation_summaries.db')
   if (!safeStat(dbPath)?.isFile()) return []
   let db
@@ -392,15 +439,33 @@ export function loadAntigravitySessions(homes = defaultHomes()) {
     )
     const idCol = cols.has('conversation_id') ? 'conversation_id' : 'id'
     const titleCol = cols.has('title') ? 'title' : "''"
-    const summaryCol = cols.has('summary') ? 'summary' : "''"
-    const wsCol = cols.has('workspaces') ? 'workspaces' : "''"
-    const updCol = cols.has('updated_at') ? 'updated_at' : cols.has('created_at') ? 'created_at' : "''"
+    const summaryCol = cols.has('raw_summary')
+      ? 'COALESCE(NULLIF(raw_summary, \'\'), preview, \'\')'
+      : cols.has('preview')
+        ? 'preview'
+        : cols.has('summary')
+          ? 'summary'
+          : "''"
+    const wsCol = cols.has('workspace_uris')
+      ? 'workspace_uris'
+      : cols.has('workspaces')
+        ? 'workspaces'
+        : "''"
+    const updCol = cols.has('last_modified_time')
+      ? 'last_modified_time'
+      : cols.has('updated_at')
+        ? 'updated_at'
+        : cols.has('created_at')
+          ? 'created_at'
+          : "''"
+    const whereClause = !includeSubagents && cols.has('nesting_depth') ? 'WHERE COALESCE(nesting_depth, 0) = 0' : ''
 
     const rows = db
       .prepare(
         `SELECT ${idCol} AS id, ${titleCol} AS title, ${summaryCol} AS summary,
                 ${wsCol} AS workspaces, ${updCol} AS updated_at
          FROM conversation_summaries
+         ${whereClause}
          ORDER BY ${updCol} DESC
          LIMIT 500`,
       )
@@ -458,16 +523,31 @@ export function matchesAnyRoot(session, normalizedRoots) {
 
 export function collectProjectThreads(projectRoots, homes = defaultHomes(), options = {}) {
   const normalizedRoots = projectRoots.map(normPath).filter(Boolean)
-  const all = [
-    ...loadT3Threads(homes),
+  const dedup = options.dedup !== false
+  const t3Matched = loadT3Threads(homes).filter((s) => matchesAnyRoot(s, normalizedRoots))
+
+  const importedNativeIds = new Set()
+  for (const t of t3Matched) {
+    if (t.providerSessionId) importedNativeIds.add(t.providerSessionId)
+    const imp = /^import:[^:]+:(.+)$/.exec(t.id)?.[1]
+    if (imp) importedNativeIds.add(imp)
+  }
+
+  const others = [
     ...loadCodexSessions(homes, options),
     ...loadClaudeSessions(homes, options),
-    ...loadAntigravitySessions(homes),
+    ...loadAntigravitySessions(homes, options),
   ]
-
-  const matched = all
     .filter((s) => matchesAnyRoot(s, normalizedRoots))
-    .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
+    .filter((s) => !(dedup && importedNativeIds.has(s.id)))
+    .map((s) => ({
+      ...s,
+      syncState: importedNativeIds.has(s.id) ? 'synced' : 'local-only',
+    }))
+
+  const matched = [...t3Matched, ...others].sort((a, b) =>
+    String(b.updatedAt).localeCompare(String(a.updatedAt)),
+  )
 
   const counters = { t3: 0, codex: 0, claude: 0, antigravity: 0 }
   return matched.map((item, idx) => {
