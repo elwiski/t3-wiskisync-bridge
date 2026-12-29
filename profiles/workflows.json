@@ -1,0 +1,205 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-29",
+  "notes": "Community-updatable capability profiles for multi-agent T3 Code workflows. Update role scores as new model versions ship.",
+  "providers": {
+    "antigravity": {
+      "displayName": "Antigravity (Gemini)",
+      "aliases": ["agy", "gemini"],
+      "defaultPlan": "google-ai",
+      "plans": {
+        "free": { "quotaWeight": 0.8, "label": "Google Free" },
+        "google-ai": { "quotaWeight": 1.0, "label": "Google AI Subscription" },
+        "enterprise": { "quotaWeight": 1.2, "label": "Google Enterprise / Ultra" }
+      },
+      "strengths": [
+        "Visual design, UI/UX prototyping, and multimodal asset workflows",
+        "Broad codebase exploration, research, and cross-file synthesis",
+        "Interactive verification, browser inspection, and structured planning"
+      ],
+      "scores": {
+        "design": 9.5,
+        "research": 9.4,
+        "architecture": 8.7,
+        "implementation": 8.4,
+        "refactor": 8.2,
+        "review": 8.6,
+        "testing": 8.5
+      }
+    },
+    "claudeAgent": {
+      "displayName": "Claude Code",
+      "aliases": ["claude", "claude-code"],
+      "defaultPlan": "pro",
+      "plans": {
+        "pro": { "quotaWeight": 0.95, "label": "Claude Pro" },
+        "max": { "quotaWeight": 1.25, "label": "Claude Max" },
+        "api": { "quotaWeight": 1.0, "label": "Anthropic API" }
+      },
+      "strengths": [
+        "Deep architecture design and nuanced multi-file feature implementation",
+        "Careful code reviews, edge-case reasoning, and security audits",
+        "Clear technical writing, documentation, and complex debugging"
+      ],
+      "scores": {
+        "design": 8.4,
+        "research": 8.8,
+        "architecture": 9.6,
+        "implementation": 9.5,
+        "refactor": 9.1,
+        "review": 9.5,
+        "testing": 8.9
+      }
+    },
+    "codex": {
+      "displayName": "Codex",
+      "aliases": ["openai", "gpt"],
+      "defaultPlan": "plus",
+      "plans": {
+        "plus": { "quotaWeight": 0.95, "label": "ChatGPT Plus" },
+        "pro": { "quotaWeight": 1.25, "label": "ChatGPT Pro" },
+        "api": { "quotaWeight": 1.0, "label": "OpenAI API" }
+      },
+      "strengths": [
+        "Fast, surgical refactors, bug fixes, and mechanical migrations",
+        "Writing thorough unit/integration tests and fixing CI failures",
+        "Independent second-opinion code review on diffs written by another agent"
+      ],
+      "scores": {
+        "design": 7.8,
+        "research": 8.3,
+        "architecture": 8.8,
+        "implementation": 9.2,
+        "refactor": 9.5,
+        "review": 9.1,
+        "testing": 9.5
+      }
+    },
+    "opencode": {
+      "displayName": "OpenCode",
+      "aliases": ["oc", "openrouter"],
+      "defaultPlan": "standard",
+      "plans": {
+        "free": { "quotaWeight": 1.1, "label": "Free / OpenRouter models" },
+        "standard": { "quotaWeight": 1.0, "label": "Configured OpenCode provider" }
+      },
+      "strengths": [
+        "Low-cost parallel exploration, drafting, and brainstorming without spending flagship quota",
+        "Boilerplate scaffolding, scripts, and secondary documentation tasks"
+      ],
+      "scores": {
+        "design": 7.6,
+        "research": 8.2,
+        "architecture": 7.9,
+        "implementation": 8.0,
+        "refactor": 8.1,
+        "review": 7.8,
+        "testing": 8.0
+      }
+    }
+  },
+  "workflows": {
+    "feature": {
+      "title": "End-to-End Feature Delivery",
+      "description": "Balanced multi-agent pipeline from exploration and architecture to implementation and independent test verification.",
+      "steps": [
+        {
+          "id": "explore",
+          "title": "Explore codebase, UX & requirements",
+          "role": "research",
+          "prompt": "Inspect existing architecture, constraints, and UX expectations; output a crisp implementation spec."
+        },
+        {
+          "id": "architect-build",
+          "title": "Architecture & core implementation",
+          "role": "implementation",
+          "prompt": "Implement the feature cleanly following the spec, keeping diffs focused and backwards-compatible."
+        },
+        {
+          "id": "test-harden",
+          "title": "Automated tests, edge cases & CI hardening",
+          "role": "testing",
+          "prompt": "Write synthetic unit/integration tests, hunt edge cases, and verify the full test suite passes."
+        },
+        {
+          "id": "review",
+          "title": "Independent final code & security review",
+          "role": "review",
+          "prompt": "Review the full diff from a fresh perspective for regressions, security leaks, and clarity."
+        }
+      ]
+    },
+    "redesign": {
+      "title": "Visual / UX Redesign & Polish",
+      "description": "Design-led workflow pairing visual/multimodal exploration with clean frontend build and cross-browser QA.",
+      "steps": [
+        {
+          "id": "visual-direction",
+          "title": "Visual concept, layout & assets",
+          "role": "design",
+          "prompt": "Propose layout hierarchy, typography, palette, and custom visual assets with clear rollback safety."
+        },
+        {
+          "id": "frontend-build",
+          "title": "Component & responsive implementation",
+          "role": "implementation",
+          "prompt": "Build the UI components cleanly with accessible markup, responsive CSS, and minimal dependencies."
+        },
+        {
+          "id": "qa-refactor",
+          "title": "Cleanup, edge states & regression tests",
+          "role": "refactor",
+          "prompt": "Verify empty/error/mobile states, strip dead CSS/JS, and run build + automated checks."
+        }
+      ]
+    },
+    "bugfix": {
+      "title": "Fast Root-Cause Bugfix",
+      "description": "Focused debugging pipeline separating root-cause reproduction from surgical fix and regression testing.",
+      "steps": [
+        {
+          "id": "reproduce",
+          "title": "Reproduce & isolate root cause",
+          "role": "research",
+          "prompt": "Reproduce the bug minimally, locate the exact failing code path, and list invariants to preserve."
+        },
+        {
+          "id": "fix-test",
+          "title": "Minimal fix & regression test",
+          "role": "testing",
+          "prompt": "Apply the smallest safe fix and add a regression test that fails before and passes after the change."
+        },
+        {
+          "id": "sanity-review",
+          "title": "Second-opinion diff review",
+          "role": "review",
+          "prompt": "Audit the patch for side effects, cross-platform quirks, and unintended API changes."
+        }
+      ]
+    },
+    "audit": {
+      "title": "Security, Privacy & Tech-Debt Audit",
+      "description": "Independent cross-agent audit ideal before making a private repository or site public.",
+      "steps": [
+        {
+          "id": "threat-scan",
+          "title": "Threat model, secrets & permission audit",
+          "role": "review",
+          "prompt": "Scan for leaked paths, tokens, shell injection vectors, auth bypasses, and unsafe defaults."
+        },
+        {
+          "id": "remediate",
+          "title": "Harden code & add security tests",
+          "role": "refactor",
+          "prompt": "Fix every finding cleanly and add automated negative tests covering each blocked vector."
+        },
+        {
+          "id": "docs-verify",
+          "title": "Verify docs, release checklist & UX",
+          "role": "design",
+          "prompt": "Verify README accuracy, public-facing copy, and end-to-end onboarding for new users."
+        }
+      ]
+    }
+  }
+}

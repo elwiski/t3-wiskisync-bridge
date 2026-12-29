@@ -1,21 +1,20 @@
 #!/usr/bin/env node
+// Silence Node 22's noisy built-in SQLite ExperimentalWarning while preserving all other warnings.
+const _origEmitWarning = process.emitWarning.bind(process)
+process.emitWarning = (warning, ...args) => {
+  const msg = typeof warning === 'string' ? warning : warning?.message || ''
+  if (msg.includes('SQLite is an experimental feature')) return
+  return _origEmitWarning(warning, ...args)
+}
+
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { runContextSync, setupGlobalRules, uninstallGlobalRules } from '../src/context-sync.mjs'
-import { daemonStatus, disableDaemon, enableDaemon } from '../src/daemon.mjs'
-import { syncMcpServers } from '../src/mcp-sync.mjs'
-import { mergeThreads } from '../src/merge.mjs'
-import { collectProjectThreads, loadT3Projects } from '../src/providers.mjs'
-import { getT3RuntimeOrigin, getT3Version, resolveT3Command } from '../src/t3-launcher.mjs'
-import { syncTrustedFolders } from '../src/trust-sync.mjs'
-import { unifyProject } from '../src/unify.mjs'
-import { defaultHomes, displayPath } from '../src/utils.mjs'
 
 const PKG_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json')
 const PKG = JSON.parse(fs.readFileSync(PKG_PATH, 'utf8'))
 
-const HELP = `t3-wiskisync v${PKG.version} — Cross-agent workspace, thread, trust & MCP bridge for T3 Code
+const HELP = `t3-wiskisync v${PKG.version} — Cross-agent workspace, thread, trust, MCP & workflow bridge for T3 Code
 
 Usage:
   t3-wiskisync <command> [options]
@@ -30,6 +29,7 @@ Commands:
   uninstall-rules                 Remove marked cross-agent context rules cleanly
   trust                           Sync trusted workspace folders across T3, Claude Code & Codex
   mcp                             Sync MCP server definitions across Claude Code, Antigravity & Codex
+  workflow <list|suggest>         Recommend a quota-balanced multi-agent T3 workflow for your active plans
   daemon <on|off|status>          Manage background automatic sync service
 
 Common flags:
@@ -44,9 +44,10 @@ Examples:
   t3-wiskisync unify --title "My App" ./main-repo ./old-copy --apply
   t3-wiskisync threads --project .
   t3-wiskisync merge --project . --threads codex:1,claude:1,agy:1 --into-t3 --apply
-  t3-wiskisync sync --from-t3 --import-t3 --apply
+  t3-wiskisync sync --from-t3 --import-t3
   t3-wiskisync trust --apply
   t3-wiskisync mcp --apply
+  t3-wiskisync workflow suggest --goal feature --save
 `
 
 function parseCliArgs(argv) {
@@ -88,6 +89,9 @@ function parseCliArgs(argv) {
       'no-acp',
       'into-t3',
       'include-missing',
+      'no-dedup',
+      'no-balance',
+      'save',
     ])
     if (booleanFlags.has(clean)) {
       flags[clean] = true
@@ -129,6 +133,31 @@ async function main() {
     return
   }
 
+  // Dynamic imports run after the SQLite ExperimentalWarning filter is active.
+  const [
+    { runContextSync, setupGlobalRules, uninstallGlobalRules },
+    { daemonStatus, disableDaemon, enableDaemon },
+    { syncMcpServers },
+    { mergeThreads },
+    { collectProjectThreads, loadT3Projects },
+    { getT3RuntimeOrigin, getT3Version, resolveT3Command },
+    { syncTrustedFolders },
+    { unifyProject },
+    { defaultHomes, displayPath },
+    { listWorkflowCatalog, suggestWorkflow },
+  ] = await Promise.all([
+    import('../src/context-sync.mjs'),
+    import('../src/daemon.mjs'),
+    import('../src/mcp-sync.mjs'),
+    import('../src/merge.mjs'),
+    import('../src/providers.mjs'),
+    import('../src/t3-launcher.mjs'),
+    import('../src/trust-sync.mjs'),
+    import('../src/unify.mjs'),
+    import('../src/utils.mjs'),
+    import('../src/workflow-advisor.mjs'),
+  ])
+
   const homes = defaultHomes()
   const asJson = Boolean(args.json)
 
@@ -140,6 +169,7 @@ async function main() {
     const trust = syncTrustedFolders({ homes, apply: false })
     const mcp = syncMcpServers({ homes, apply: false })
     const daemon = daemonStatus({ homes })
+    const wf = listWorkflowCatalog(homes)
 
     const report = {
       version: PKG.version,
@@ -150,6 +180,7 @@ async function main() {
         version: t3Version,
         backendOrigin: origin,
         projectsCount: projects.length,
+        activeProviders: wf.detectedProviders.map((p) => p.provider),
       },
       trust: trust.totals,
       mcp: mcp.discovered,
@@ -157,16 +188,17 @@ async function main() {
     }
     emit(report, asJson, (r) => {
       console.log(`t3-wiskisync v${r.version} (${r.platform}, Node ${r.node})`)
-      console.log(`- T3 CLI:      ${r.t3.version || 'NOT FOUND'}`)
-      console.log(`- T3 Backend:  ${r.t3.backendOrigin || 'not running'}`)
-      console.log(`- T3 Projects: ${r.t3.projectsCount}`)
+      console.log(`- T3 CLI:       ${r.t3.version || 'NOT FOUND'}`)
+      console.log(`- T3 Backend:   ${r.t3.backendOrigin || 'not running'}`)
+      console.log(`- T3 Projects:  ${r.t3.projectsCount}`)
+      console.log(`- T3 Providers: ${r.t3.activeProviders.join(', ') || '(none detected)'}`)
       console.log(
-        `- Trust dirs:  T3=${r.trust.t3}, Claude=${r.trust.claude}, Codex=${r.trust.codex} (union=${r.trust.unified})`,
+        `- Trust dirs:   T3=${r.trust.t3}, Claude=${r.trust.claude}, Codex=${r.trust.codex} (union=${r.trust.unified})`,
       )
       console.log(
-        `- MCP servers: Claude=[${r.mcp.claude.join(', ')}], Antigravity=[${r.mcp.antigravity.join(', ')}], Codex=[${r.mcp.codex.join(', ')}]`,
+        `- MCP servers:  Claude=[${r.mcp.claude.join(', ')}], Antigravity=[${r.mcp.antigravity.join(', ')}], Codex=[${r.mcp.codex.join(', ')}]`,
       )
-      console.log(`- Daemon:      ${r.daemon.state}`)
+      console.log(`- Daemon:       ${r.daemon.state}`)
     })
     return
   }
@@ -205,7 +237,7 @@ async function main() {
   if (cmd === 'threads') {
     const projDir = displayPath(path.resolve(args.project || args._[1] || process.cwd()))
     const allDirs = [projDir, ...(args.extra || []).map((d) => displayPath(path.resolve(d)))]
-    const threads = collectProjectThreads(allDirs, homes)
+    const threads = collectProjectThreads(allDirs, homes, { dedup: !args['no-dedup'] })
     emit({ projectDir: projDir, count: threads.length, threads }, asJson, (r) => {
       console.log(`Threads for ${r.projectDir} (${r.count} found):`)
       if (r.count === 0) {
@@ -322,7 +354,9 @@ async function main() {
     })
     emit(res, asJson, (r) => {
       console.log(`[${r.mode}] MCP Server Sync (source=${r.source})`)
-      console.log(`  Discovered: Claude=[${r.discovered.claude.join(', ')}], Antigravity=[${r.discovered.antigravity.join(', ')}], Codex=[${r.discovered.codex.join(', ')}]`)
+      console.log(
+        `  Discovered: Claude=[${r.discovered.claude.join(', ')}], Antigravity=[${r.discovered.antigravity.join(', ')}], Codex=[${r.discovered.codex.join(', ')}]`,
+      )
       console.log(`  + Add to Claude Code: ${r.addToClaude.join(', ') || '(none)'}`)
       console.log(`  + Add to Antigravity: ${r.addToAntigravity.join(', ') || '(none)'}`)
       console.log(`  + Add to Codex:       ${r.addToCodex.join(', ') || '(none)'}`)
@@ -332,6 +366,51 @@ async function main() {
       }
     })
     return
+  }
+
+  if (cmd === 'workflow') {
+    const sub = args._[1] || 'list'
+    if (sub === 'list') {
+      const cat = listWorkflowCatalog(homes)
+      emit(cat, asJson, (r) => {
+        console.log(`Workflow Catalog (profile baseline: ${r.updatedAt})`)
+        console.log(
+          `Active providers: ${r.detectedProviders.map((p) => `${p.displayName} [${p.plan}]`).join(', ') || '(none detected)'}`,
+        )
+        console.log('Available goals:')
+        for (const g of r.goals) {
+          console.log(`  - ${g.id.padEnd(10)} (${g.stepCount} steps) ${g.title} — ${g.description}`)
+        }
+      })
+      return
+    }
+    if (sub === 'suggest') {
+      const goal = args.goal || args._[2] || 'feature'
+      const res = suggestWorkflow({
+        goal,
+        projectDir: args.project,
+        providersOverride: args.providers,
+        plansOverride: args.plans,
+        balanceQuota: !args['no-balance'],
+        save: Boolean(args.save),
+        homes,
+      })
+      emit(res, asJson, (r) => {
+        console.log(`Recommended Workflow: ${r.title} (${r.goal}) [profile ${r.profileVersion}]`)
+        console.log(
+          `Active plans: ${r.activeProviders.map((p) => `${p.displayName} (${p.plan})`).join(' | ')}`,
+        )
+        console.log('')
+        for (const s of r.steps) {
+          console.log(`  ${s.stepNumber}. [${s.displayName}] ${s.title}`)
+          console.log(`     Why: ${s.reason}`)
+          if (s.alternatives.length) console.log(`     Backup: ${s.alternatives.join(', ')}`)
+        }
+        if (r.savedFile) console.log(`\nSaved playbook: ${r.savedFile}`)
+      })
+      return
+    }
+    throw new Error(`Unknown workflow subcommand "${sub}". Use "workflow list" or "workflow suggest".`)
   }
 
   if (cmd === 'daemon') {

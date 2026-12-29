@@ -35,6 +35,7 @@ Most session sync tools only import transcripts into T3 Code one way. **`t3-wisk
 | `t3-wiskisync setup-rules` / `uninstall-rules` | Safely injects or removes a marked instruction block in `CLAUDE.md`, `AGENTS.md`, and `GEMINI.md` without overwriting your personal rules. |
 | `t3-wiskisync trust` | Syncs trusted project folders across T3 Code, Claude Code (`~/.claude.json`), and Codex (`~/.codex/config.toml`) with `--dry-run` by default and automatic timestamped backups. |
 | `t3-wiskisync mcp` | Translates and syncs **HTTP/SSE** and **stdio** MCP server definitions across Claude Code JSON, Antigravity JSON, and Codex TOML, redacting tokens/secrets from all output and backing up files before writing. |
+| `t3-wiskisync workflow <list\|suggest>` | Auto-detects your active T3 Code providers (`settings.json`) and generates a quota-balanced multi-agent workflow playbook (design, build, test, review) from the versioned community profile in `profiles/workflows.json`. |
 | `t3-wiskisync daemon <on\|off\|status>` | Manages automatic background sync (Windows Task Scheduler via hidden wrapper, macOS `launchd`, Linux cron helper). |
 
 ## Quick Start

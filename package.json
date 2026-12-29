@@ -39,6 +39,7 @@
   "files": [
     "bin/",
     "src/",
+    "profiles/",
     "README.md",
     "ROADMAP.md",
     "LICENSE"
