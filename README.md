@@ -1,5 +1,9 @@
 # t3-wiskisync-bridge
 
+[![CI](https://github.com/elwiski/t3-wiskisync-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/elwiski/t3-wiskisync-bridge/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-amber.svg)](LICENSE)
+[![Node.js >=22.13](https://img.shields.io/badge/node-%3E%3D22.13-brightgreen.svg)](package.json)
+
 Local-first, zero-dependency, zero-API-credit bridge that unifies **T3 Code**, **Claude Code**, **Codex**, **Antigravity**, and **OpenCode** into one coherent workspace on **Windows, macOS, and Linux**.
 
 ```mermaid
