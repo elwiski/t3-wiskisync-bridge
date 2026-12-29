@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { loadOrcaSessions } from './orca.mjs'
 import {
   cleanText,
   defaultHomes,
@@ -537,6 +538,7 @@ export function collectProjectThreads(projectRoots, homes = defaultHomes(), opti
     ...loadCodexSessions(homes, options),
     ...loadClaudeSessions(homes, options),
     ...loadAntigravitySessions(homes, options),
+    ...loadOrcaSessions({ homes, ...options }),
   ]
     .filter((s) => matchesAnyRoot(s, normalizedRoots))
     .filter((s) => !(dedup && importedNativeIds.has(s.id)))
@@ -549,7 +551,7 @@ export function collectProjectThreads(projectRoots, homes = defaultHomes(), opti
     String(b.updatedAt).localeCompare(String(a.updatedAt)),
   )
 
-  const counters = { t3: 0, codex: 0, claude: 0, antigravity: 0 }
+  const counters = { t3: 0, codex: 0, claude: 0, antigravity: 0, orca: 0 }
   return matched.map((item, idx) => {
     counters[item.source] = (counters[item.source] || 0) + 1
     const prefix = item.source === 'antigravity' ? 'agy' : item.source

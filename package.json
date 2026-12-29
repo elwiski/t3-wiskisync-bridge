@@ -1,6 +1,6 @@
 {
   "name": "t3-wiskisync-bridge",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Local-first universal N-to-N hub & 2-layer handoff bridge across Claude Code, Codex, Antigravity, OpenCode, T3 Code, Orca, and any ADE.",
   "type": "module",
   "license": "MIT",

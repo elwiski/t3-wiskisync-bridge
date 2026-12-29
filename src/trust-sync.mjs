@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { loadOrcaProjects } from './orca.mjs'
 import { loadT3Projects } from './providers.mjs'
 import { backupFile, defaultHomes, displayPath, normPath, safeStat } from './utils.mjs'
 
@@ -73,6 +74,14 @@ export function syncTrustedFolders({
     for (const extra of p.trackedFolders || []) t3Folders.push(extra)
   }
 
+  const orcaProjects = loadOrcaProjects({ homes })
+  const orcaFolders = []
+  for (const p of orcaProjects) {
+    for (const dir of p.allCwds || [p.workspaceRoot]) {
+      if (dir) orcaFolders.push(dir)
+    }
+  }
+
   const claudeFolders = readClaudeTrustedFolders(homes.claudeJson)
   const codexTomlPath = path.join(homes.codex, 'config.toml')
   const codexFolders = readCodexTrustedFolders(codexTomlPath)
@@ -87,7 +96,7 @@ export function syncTrustedFolders({
     unionMap.set(key, resolved)
   }
 
-  for (const d of [...t3Folders, ...claudeFolders, ...codexFolders, ...extraDirs]) {
+  for (const d of [...t3Folders, ...orcaFolders, ...claudeFolders, ...codexFolders, ...extraDirs]) {
     consider(d)
   }
 

@@ -52,6 +52,7 @@ export function filterThreadsBySource(threads, fromSpec) {
     agy: (t) =>
       t.source === 'antigravity' || String(t.provider).toLowerCase().includes('antigravity'),
     t3: (t) => t.source === 't3',
+    orca: (t) => t.source === 'orca',
     opencode: (t) => String(t.provider).toLowerCase().includes('opencode'),
   }
 

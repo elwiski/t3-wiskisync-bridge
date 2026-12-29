@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { loadOrcaProjects, resolveOrcaDataDir } from './orca.mjs'
 import { getT3RuntimeOrigin, getT3Version, resolveT3Command, runT3Cli } from './t3-launcher.mjs'
 import { defaultHomes, safeStat } from './utils.mjs'
 
@@ -57,13 +58,9 @@ export function detectWorkbenches({ homes = defaultHomes(), env = process.env, p
   )
 
   const orcaCli = probeCli('orca')
-  const orcaDirs = [
-    path.join(home, '.orca'),
-    path.join(home, '.config', 'orca'),
-    env.APPDATA ? path.join(env.APPDATA, 'orca') : '',
-    env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, 'orca') : '',
-  ].filter(Boolean)
-  const orcaInstalled = Boolean(orcaCli || orcaDirs.some((d) => safeStat(d)?.isDirectory()))
+  const orcaDataDir = resolveOrcaDataDir({ homes, env })
+  const orcaProjects = orcaDataDir ? loadOrcaProjects({ homes, env }) : []
+  const orcaInstalled = Boolean(orcaCli || orcaDataDir)
 
   const cursorInstalled = Boolean(
     probeCli('cursor') || safeStat(path.join(home, '.cursor'))?.isDirectory(),
@@ -138,7 +135,9 @@ export function detectWorkbenches({ homes = defaultHomes(), env = process.env, p
       installed: orcaInstalled,
       running: false,
       binary: orcaCli,
-      canRead: false,
+      dataDir: orcaDataDir,
+      projectsCount: orcaProjects.length,
+      canRead: Boolean(orcaDataDir),
       writeMode: 'portable-bridge',
     },
     {
