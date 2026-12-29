@@ -17,7 +17,7 @@ function runCli(...args) {
 test('CLI --version and --help exit cleanly', () => {
   const v = runCli('--version')
   assert.equal(v.status, 0)
-  assert.equal(v.stdout.trim(), '0.1.0')
+  assert.equal(v.stdout.trim(), '0.2.0')
 
   const h = runCli('--help')
   assert.equal(h.status, 0)

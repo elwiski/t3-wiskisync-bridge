@@ -1,6 +1,10 @@
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { buildMergedHandoff, selectThreads } from './merge.mjs'
+import { collectProjectThreads } from './providers.mjs'
+import { getT3Version, runT3Cli } from './t3-launcher.mjs'
 import { defaultHomes, displayPath, ensureGitExcluded, safeStat } from './utils.mjs'
 
 const PROFILES_PATH = path.resolve(
@@ -277,14 +281,145 @@ export function renderWorkflowMarkdown({ goal, workflow, active, assignments, pr
   return lines.join('\n')
 }
 
+function probeBinaryVersion(bin, args = ['--version']) {
+  if (!bin) return null
+  try {
+    const res = spawnSync(bin, args, {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 5000,
+    })
+    if (res.status !== 0) return null
+    return (res.stdout || res.stderr || '').trim().split(/\r?\n/)[0] || null
+  } catch {
+    return null
+  }
+}
+
+export function detectInstalledVersions(homes = defaultHomes()) {
+  const settingsPath = path.join(homes.t3, 'userdata', 'settings.json')
+  let settings = {}
+  if (safeStat(settingsPath)?.isFile()) {
+    try {
+      settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'))
+    } catch {}
+  }
+
+  const instances = settings?.providerInstances || {}
+  const customBin = (id) =>
+    instances?.[id]?.config?.binaryPath ||
+    instances?.[id]?.binaryPath ||
+    instances?.[id]?.executablePath ||
+    null
+
+  return {
+    t3: getT3Version({ t3Home: homes.t3 }),
+    claudeAgent: probeBinaryVersion(customBin('claudeAgent') || 'claude'),
+    codex: probeBinaryVersion(customBin('codex') || 'codex'),
+    antigravity: probeBinaryVersion(customBin('antigravity') || 'agy'),
+    opencode: probeBinaryVersion(customBin('opencode') || 'opencode'),
+  }
+}
+
+export function launchWorkflow({
+  goal = 'feature',
+  projectDir,
+  taskTitle = null,
+  threadsSelector = null,
+  providersOverride = null,
+  plansOverride = null,
+  balanceQuota = true,
+  apply = false,
+  homes = defaultHomes(),
+  catalog = loadWorkflowProfiles(),
+} = {}) {
+  const dir = displayPath(path.resolve(projectDir || process.cwd()))
+  const plan = suggestWorkflow({
+    goal,
+    projectDir: dir,
+    providersOverride,
+    plansOverride,
+    balanceQuota,
+    save: false,
+    homes,
+    catalog,
+  })
+
+  const step1 = plan.steps[0]
+  let mergedSection = ''
+  let mergedCount = 0
+  if (threadsSelector) {
+    const allThreads = collectProjectThreads([dir], homes)
+    const chosen = selectThreads(allThreads, threadsSelector)
+    mergedCount = chosen.length
+    if (chosen.length > 0) {
+      mergedSection = `\n---\n\n${buildMergedHandoff({
+        projectTitle: path.basename(dir),
+        projectDir: dir,
+        selectedThreads: chosen,
+      })}`
+    }
+  }
+
+  const headerTitle = taskTitle
+    ? `[Workflow:${goal}] ${taskTitle} — Step 1 (${step1.displayName})`
+    : `[Workflow:${goal}] Step 1: ${step1.title} (${step1.displayName})`
+
+  const bundle = [
+    `# ${headerTitle}`,
+    '',
+    taskTitle ? `- **Task / Objective:** ${taskTitle}` : '',
+    `- **Assigned Agent (Step 1 of ${plan.steps.length}):** ${step1.displayName} (${step1.plan})`,
+    `- **Step Goal:** ${step1.title}`,
+    `- **Instructions:** ${step1.prompt}`,
+    '',
+    '## Full Pipeline Overview',
+    ...plan.steps.map(
+      (s) => `${s.stepNumber}. **${s.displayName}** — ${s.title} (\`${s.role}\`)`,
+    ),
+    mergedSection,
+  ]
+    .filter((l) => l !== null && l !== undefined)
+    .join('\n')
+
+  const outDir = path.join(dir, '.t3-wiskisync')
+  const outFile = path.join(outDir, `launch-${goal}.md`)
+  let t3ThreadId = null
+
+  if (apply) {
+    fs.mkdirSync(outDir, { recursive: true })
+    fs.writeFileSync(outFile, `${bundle.trimEnd()}\n`, 'utf8')
+    ensureGitExcluded(dir, ['.t3-wiskisync/', 'AGENT_CONTEXT.md'])
+    t3ThreadId = runT3Cli(['thread', 'start', '--title', headerTitle, dir, '-'], {
+      t3Home: homes.t3,
+      input: bundle,
+    }).trim()
+  }
+
+  return {
+    mode: apply ? 'apply' : 'dry-run',
+    goal,
+    projectDir: dir,
+    threadTitle: headerTitle,
+    step1,
+    mergedThreadsCount: mergedCount,
+    outputFile: outFile,
+    t3ThreadId,
+    steps: plan.steps,
+  }
+}
+
 export function listWorkflowCatalog(homes = defaultHomes(), catalog = loadWorkflowProfiles()) {
+  const versions = detectInstalledVersions(homes)
   return {
     schemaVersion: catalog.schemaVersion,
     updatedAt: catalog.updatedAt,
+    installedVersions: versions,
     detectedProviders: detectActiveT3Providers(homes, catalog).map((d) => ({
       provider: d.provider,
       displayName: catalog.providers[d.provider].displayName,
       plan: d.plan,
+      version: versions[d.provider] || null,
       source: d.source,
     })),
     goals: Object.entries(catalog.workflows).map(([id, w]) => ({

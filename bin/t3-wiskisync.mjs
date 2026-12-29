@@ -20,16 +20,17 @@ Usage:
   t3-wiskisync <command> [options]
 
 Commands:
-  doctor                          Verify T3 CLI, backend, projects, trust & MCP stores
+  doctor                          Verify T3 CLI, backend, installed versions, trust & MCP stores
   unify <dir1> [dir2 ...]         Unify local folders into 1 T3 project + import all agents (Native + ACP)
   threads [--project <dir>]       List conversations across T3, Claude Code, Codex & Antigravity
-  merge --threads <list|all>      Merge selected conversations chronologically into 1 handoff (+ --into-t3)
+  merge [--threads <list> | -i]   Merge selected conversations chronologically (+ --into-t3)
   sync [dir ...]                  Generate per-agent AGENT_CONTEXT.md (hidden in .git/info/exclude)
   setup-rules                     Install marked cross-agent context rules in CLAUDE.md, AGENTS.md, GEMINI.md
   uninstall-rules                 Remove marked cross-agent context rules cleanly
   trust                           Sync trusted workspace folders across T3, Claude Code & Codex
   mcp                             Sync MCP server definitions across Claude Code, Antigravity & Codex
-  workflow <list|suggest>         Recommend a quota-balanced multi-agent T3 workflow for your active plans
+  workflow <list|suggest|launch>  Recommend or launch quota-balanced multi-agent T3 workflows
+  tasks <list|add|move|next>      Manage unified local TASKS.md board with priority sorting & dedup
   daemon <on|off|status>          Manage background automatic sync service
 
 Common flags:
@@ -92,6 +93,9 @@ function parseCliArgs(argv) {
       'no-dedup',
       'no-balance',
       'save',
+      'interactive',
+      'i',
+      'force',
     ])
     if (booleanFlags.has(clean)) {
       flags[clean] = true
@@ -141,10 +145,11 @@ async function main() {
     { mergeThreads },
     { collectProjectThreads, loadT3Projects },
     { getT3RuntimeOrigin, getT3Version, resolveT3Command },
+    { addProjectTask, loadProjectTasks, moveProjectTask, pickNextTask },
     { syncTrustedFolders },
     { unifyProject },
     { defaultHomes, displayPath },
-    { listWorkflowCatalog, suggestWorkflow },
+    { launchWorkflow, listWorkflowCatalog, suggestWorkflow },
   ] = await Promise.all([
     import('../src/context-sync.mjs'),
     import('../src/daemon.mjs'),
@@ -152,6 +157,7 @@ async function main() {
     import('../src/merge.mjs'),
     import('../src/providers.mjs'),
     import('../src/t3-launcher.mjs'),
+    import('../src/tasks.mjs'),
     import('../src/trust-sync.mjs'),
     import('../src/unify.mjs'),
     import('../src/utils.mjs'),
@@ -254,10 +260,34 @@ async function main() {
   }
 
   if (cmd === 'merge') {
+    const projectDir = args.project || args._[1] || process.cwd()
+    let selector = args.threads || 'all'
+    if (args.interactive || args.i) {
+      const projDir = displayPath(path.resolve(projectDir))
+      const allDirs = [projDir, ...(args.extra || []).map((d) => displayPath(path.resolve(d)))]
+      const available = collectProjectThreads(allDirs, homes, { dedup: !args['no-dedup'] })
+      if (available.length === 0) {
+        throw new Error(`No conversations found for ${projDir}.`)
+      }
+      console.log(`Available threads for ${projDir}:`)
+      for (const t of available.slice(0, 25)) {
+        const stamp = String(t.updatedAt || '').slice(0, 16).replace('T', ' ')
+        const stateTag = t.syncState === 'local-only' ? 'local' : 'T3'
+        console.log(`  #${t.index} [${t.ref}] [${t.providerBadge} | ${stateTag}] (${stamp}) ${t.title}`)
+      }
+      const { createInterface } = await import('node:readline/promises')
+      const rl = createInterface({ input: process.stdin, output: process.stdout })
+      try {
+        const answer = await rl.question('\nSelect threads to merge (e.g. 1,3 or codex:1,agy:1 or all): ')
+        selector = answer.trim() || 'all'
+      } finally {
+        rl.close()
+      }
+    }
     const res = mergeThreads({
-      projectDir: args.project || args._[1] || process.cwd(),
+      projectDir,
       extraDirs: args.extra || [],
-      selector: args.threads || 'all',
+      selector,
       title: args.title,
       intoT3: Boolean(args['into-t3']),
       provider: args.provider,
@@ -375,7 +405,7 @@ async function main() {
       emit(cat, asJson, (r) => {
         console.log(`Workflow Catalog (profile baseline: ${r.updatedAt})`)
         console.log(
-          `Active providers: ${r.detectedProviders.map((p) => `${p.displayName} [${p.plan}]`).join(', ') || '(none detected)'}`,
+          `Active providers: ${r.detectedProviders.map((p) => `${p.displayName} [${p.plan}${p.version ? ` · ${p.version}` : ''}]`).join(', ') || '(none detected)'}`,
         )
         console.log('Available goals:')
         for (const g of r.goals) {
@@ -410,7 +440,98 @@ async function main() {
       })
       return
     }
-    throw new Error(`Unknown workflow subcommand "${sub}". Use "workflow list" or "workflow suggest".`)
+    if (sub === 'launch') {
+      const goal = args.goal || args._[2] || 'feature'
+      const res = launchWorkflow({
+        goal,
+        projectDir: args.project,
+        taskTitle: args.task || null,
+        threadsSelector: args.threads || null,
+        providersOverride: args.providers,
+        plansOverride: args.plans,
+        balanceQuota: !args['no-balance'],
+        apply: Boolean(args.apply),
+        homes,
+      })
+      emit(res, asJson, (r) => {
+        console.log(`[${r.mode}] Launch Workflow "${r.goal}" -> Step 1: ${r.step1.displayName}`)
+        console.log(`  Thread title:   ${r.threadTitle}`)
+        console.log(`  Merged threads: ${r.mergedThreadsCount}`)
+        console.log(`  Bundle file:    ${r.outputFile}`)
+        if (r.t3ThreadId) console.log(`  T3 thread ID:   ${r.t3ThreadId}`)
+        else console.log('  Run with --apply to start Step 1 directly inside T3 Code.')
+      })
+      return
+    }
+    throw new Error(`Unknown workflow subcommand "${sub}". Use "workflow list", "workflow suggest", or "workflow launch".`)
+  }
+
+  if (cmd === 'tasks') {
+    const sub = args._[1] || 'list'
+    const projectDir = args.project || process.cwd()
+    if (sub === 'list') {
+      const res = loadProjectTasks(projectDir)
+      emit(res, asJson, (r) => {
+        console.log(`Tasks for ${r.projectDir} (${r.tasks.length} total, file: ${r.file}):`)
+        if (r.tasks.length === 0) {
+          console.log('  No tasks yet. Add one with: t3-wiskisync tasks add "My task" --priority P1')
+          return
+        }
+        for (const t of r.tasks) {
+          const agent = t.agent ? ` (@${t.agent})` : ''
+          const note = t.note ? ` — ${t.note}` : ''
+          console.log(`  [${t.status.padEnd(7)}] ${t.id} [${t.priority}] ${t.title}${agent}${note}`)
+        }
+      })
+      return
+    }
+    if (sub === 'add') {
+      const title = args.title || args._.slice(2).join(' ')
+      const res = addProjectTask({
+        projectDir,
+        title,
+        priority: args.priority || 'P1',
+        agent: args.agent || null,
+        note: args.note || null,
+        force: Boolean(args.force),
+      })
+      emit(res, asJson, (r) => {
+        if (!r.created) {
+          console.log(`Skipped duplicate of ${r.duplicateOf.id}: "${r.duplicateOf.title}" (use --force to add anyway).`)
+        } else {
+          console.log(`Added ${r.task.id} [${r.task.priority}] "${r.task.title}" -> ${r.file}`)
+        }
+      })
+      return
+    }
+    if (sub === 'move') {
+      const id = args._[2]
+      const status = args._[3]
+      const res = moveProjectTask({
+        projectDir,
+        id,
+        status,
+        agent: args.agent || null,
+        note: args.note || null,
+      })
+      emit(res, asJson, (r) => {
+        console.log(`Moved ${r.task.id} -> ${r.task.status} ("${r.task.title}")`)
+      })
+      return
+    }
+    if (sub === 'next') {
+      const res = pickNextTask(projectDir)
+      emit(res, asJson, (r) => {
+        if (!r.next) {
+          console.log(`${r.reason} (${r.file})`)
+          return
+        }
+        console.log(`Next task (${r.reason}):`)
+        console.log(`  ${r.next.id} [${r.next.priority}] [${r.next.status}] ${r.next.title}`)
+      })
+      return
+    }
+    throw new Error(`Unknown tasks subcommand "${sub}". Use: list, add, move, next.`)
   }
 
   if (cmd === 'daemon') {
