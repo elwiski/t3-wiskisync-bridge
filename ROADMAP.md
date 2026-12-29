@@ -61,14 +61,27 @@ Build a clean, cross-platform (Windows, macOS, Linux), zero-dependency open-sour
 
 ---
 
-## v0.3 — Plan- & Strength-Aware Multi-Agent Workflow Recommender *(next exploration)*
+## v0.3 — Plan- & Strength-Aware Multi-Agent Workflow Recommender *(implemented in v0.2.0)*
 
-Explore integrating an optional workflow recommendation & generation layer (either as `t3-wiskisync workflow suggest` or a companion tool) tailored to each user's active T3 Code providers and subscription plans:
+- Auto-detect active providers from T3 Code (`settings.json`) and installed CLI versions (`t3`, `claude`, `codex`, `agy`, `opencode`).
+- Versioned capability matrix (`profiles/workflows.json`) + quota-balanced multi-agent recommendations (`workflow list`, `workflow suggest`).
+- Live Step 1 launching (`workflow launch`) combining a task objective and merged cross-agent threads directly into T3 Code.
+- Unified local `TASKS.md` task board (`tasks list/add/move/next`) with deterministic priority sorting and duplicate prevention, plus interactive thread merging (`merge -i`).
 
-- **Auto-detect active providers from T3 Code (`settings.json`):** identify which flat-rate subscriptions the user actually has configured (e.g., Claude Pro/Max, ChatGPT Plus/Pro / Codex, Google AI / Antigravity, OpenCode).
-- **Versioned capability matrix (`profiles/workflows.json`):** community-updatable JSON profile mapping current model/agent strengths (e.g., UI/design & broad exploration, deep architecture & coding, focused refactors/tests/code review) so recommendations stay fresh across model releases.
-- **Quota-aware handoff routing:** suggest multi-step T3 Code workflows (`t3 workflow`) that split work across the user's flat-rate subscriptions to get the best strength at each step while avoiding burning through any single provider's rate limit.
-- **Seamless handoff integration:** connect recommended workflow steps directly with `t3-wiskisync merge` and `AGENT_CONTEXT.md` so each agent receives clean prior context automatically.
+---
+
+## v0.4 — Modular Pluggable Workflow Chains & Swappable Adapters *(next vision)*
+
+Evolve `t3-wiskisync-bridge` into a tool-agnostic, zero-lock-in workflow compiler where every team can add/remove chain blocks and swap providers without rewriting their engineering process:
+
+- **Declarative per-project workflow chains (`.t3-wiskisync/workflow.json`):** add, remove, or reorder typed blocks (`intake`, `agent`, `automated-check`, `human-gate`, `observability`, `publish-docs`) using a uniform `context -> block -> ok | fail | blocked_for_human` contract.
+- **Cost-first routing & 2-failure escalation rule:** route routine/repetitive steps to the lowest-cost capable agent, automatically escalating to a flagship model after 2 consecutive failures or when shared contracts/modules are touched.
+- **5 swappable adapter slots (zero vendor lock-in):**
+  1. **Tracker:** Linear, Jira, GitHub Issues, Plane, or local `TASKS.md`.
+  2. **Human notifications & sign-off:** Slack, Teams, Discord, Telegram, or terminal prompts.
+  3. **Git & CI:** GitHub, GitLab, or Forgejo (delegating heavy execution to existing CI runners rather than reinventing CI).
+  4. **Observability:** Grafana, Sentry, Datadog, or local test/log checks.
+  5. **Agents / IDE (BYOS):** T3 Code, Claude Code, Codex, Antigravity, OpenCode, or future local agents.
 
 ---
 
