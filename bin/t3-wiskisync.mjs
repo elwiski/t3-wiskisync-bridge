@@ -14,13 +14,15 @@ import { fileURLToPath } from 'node:url'
 const PKG_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json')
 const PKG = JSON.parse(fs.readFileSync(PKG_PATH, 'utf8'))
 
-const HELP = `t3-wiskisync v${PKG.version} — Cross-agent workspace, thread, trust, MCP & workflow bridge for T3 Code
+const HELP = `wiskisync / t3-wiskisync v${PKG.version} — Universal N-to-N bridge & 2-layer handoff across agents & ADEs
 
 Usage:
-  t3-wiskisync <command> [options]
+  wiskisync <command> [options]        (or t3-wiskisync <command> [options])
 
 Commands:
-  doctor                          Verify T3 CLI, backend, installed versions, trust & MCP stores
+  detect                          Detect installed/running agents & ADEs (T3, Antigravity, Claude, Codex, Orca...)
+  handoff --from <src> --to <dst> 2-layer shift handoff (compact brief + full archive) between ANY agents/ADEs
+  doctor                          Verify T3 CLI, backend, installed workbenches, trust & MCP stores
   unify <dir1> [dir2 ...]         Unify local folders into 1 T3 project + import all agents (Native + ACP)
   threads [--project <dir>]       List conversations across T3, Claude Code, Codex & Antigravity
   merge [--threads <list> | -i]   Merge selected conversations chronologically (+ --into-t3)
@@ -29,26 +31,24 @@ Commands:
   uninstall-rules                 Remove marked cross-agent context rules cleanly
   trust                           Sync trusted workspace folders across T3, Claude Code & Codex
   mcp                             Sync MCP server definitions across Claude Code, Antigravity & Codex
-  workflow <list|suggest|launch>  Recommend or launch quota-balanced multi-agent T3 workflows
+  workflow <list|suggest|launch>  Recommend or launch quota-balanced multi-agent workflows
   tasks <list|add|move|next>      Manage unified local TASKS.md board with priority sorting & dedup
   daemon <on|off|status>          Manage background automatic sync service
 
 Common flags:
   --apply                         Apply changes (most write commands default to safe dry-run)
   --dry-run                       Preview changes without writing files
+  --launch                        Launch target CLI agent directly after writing handoff (claude/codex/opencode)
   --json                          Print machine-readable JSON output
   --version, -v                   Show CLI version
   --help, -h                      Show this help text
 
 Examples:
-  t3-wiskisync doctor
-  t3-wiskisync unify --title "My App" ./main-repo ./old-copy --apply
-  t3-wiskisync threads --project .
+  wiskisync detect
+  wiskisync handoff --from codex --to antigravity --project . --apply
+  wiskisync handoff --from antigravity --to codex --project . --apply
+  wiskisync handoff --from all --to orca --project . --apply
   t3-wiskisync merge --project . --threads codex:1,claude:1,agy:1 --into-t3 --apply
-  t3-wiskisync sync --from-t3 --import-t3
-  t3-wiskisync trust --apply
-  t3-wiskisync mcp --apply
-  t3-wiskisync workflow suggest --goal feature --save
 `
 
 function parseCliArgs(argv) {
@@ -96,6 +96,7 @@ function parseCliArgs(argv) {
       'interactive',
       'i',
       'force',
+      'launch',
     ])
     if (booleanFlags.has(clean)) {
       flags[clean] = true
@@ -139,8 +140,10 @@ async function main() {
 
   // Dynamic imports run after the SQLite ExperimentalWarning filter is active.
   const [
+    { detectWorkbenches, pickAutoTarget },
     { runContextSync, setupGlobalRules, uninstallGlobalRules },
     { daemonStatus, disableDaemon, enableDaemon },
+    { runHandoff },
     { syncMcpServers },
     { mergeThreads },
     { collectProjectThreads, loadT3Projects },
@@ -151,8 +154,10 @@ async function main() {
     { defaultHomes, displayPath },
     { launchWorkflow, listWorkflowCatalog, suggestWorkflow },
   ] = await Promise.all([
+    import('../src/connectors.mjs'),
     import('../src/context-sync.mjs'),
     import('../src/daemon.mjs'),
+    import('../src/handoff.mjs'),
     import('../src/mcp-sync.mjs'),
     import('../src/merge.mjs'),
     import('../src/providers.mjs'),
@@ -167,7 +172,53 @@ async function main() {
   const homes = defaultHomes()
   const asJson = Boolean(args.json)
 
+  if (cmd === 'detect') {
+    const workbenches = detectWorkbenches({ homes })
+    const recommended = pickAutoTarget(workbenches)
+    emit({ version: PKG.version, recommendedTarget: recommended, workbenches }, asJson, (r) => {
+      console.log(`wiskisync v${r.version} — Detected Agents & ADEs (auto target: ${r.recommendedTarget})`)
+      for (const w of r.workbenches) {
+        const state = w.running ? 'RUNNING' : w.installed ? 'installed' : 'not found'
+        const rw = `${w.canRead ? 'R' : '-'}/${w.writeMode}`
+        console.log(`  - ${w.id.padEnd(12)} ${w.name.padEnd(36)} [${state.padEnd(9)}] (${rw})`)
+      }
+    })
+    return
+  }
+
+  if (cmd === 'handoff') {
+    const projectDir = args.project || args._[1] || process.cwd()
+    const res = await runHandoff({
+      projectDir,
+      extraDirs: args.extra || [],
+      from: args.from || 'all',
+      to: args.to || 'auto',
+      title: args.title,
+      provider: args.provider,
+      model: args.model,
+      projectId: args['project-id'],
+      apply: Boolean(args.apply),
+      launch: Boolean(args.launch),
+      homes,
+    })
+    emit(res, asJson, (r) => {
+      console.log(`[${r.mode}] 2-Layer Handoff: ${r.from} -> ${r.to} (${r.selectedCount} thread(s))`)
+      console.log(`  Title:   ${r.title}`)
+      for (const s of r.selected) {
+        console.log(`  - #${s.index} [${s.ref}] [${s.providerBadge}] ${s.title}`)
+      }
+      console.log(`  Layer 1 (compact brief): ${r.layer1.file} (${r.layer1.bytes} bytes)`)
+      console.log(`  Layer 2 (full archive):  ${r.layer2.markdownFile} (${r.layer2.bytes} bytes)`)
+      console.log(`  Delivery (${r.delivery.method}): ${r.delivery.nextStep || r.delivery.command || 'ready'}`)
+      if (r.delivery.conversationId) console.log(`  Antigravity conversationId: ${r.delivery.conversationId}`)
+      if (r.delivery.threadId) console.log(`  T3 threadId: ${r.delivery.threadId}`)
+      if (r.mode === 'dry-run') console.log('  Run with --apply to write Layer 1 + Layer 2 and deliver to target.')
+    })
+    return
+  }
+
   if (cmd === 'doctor') {
+    const workbenches = detectWorkbenches({ homes })
     const spec = resolveT3Command({ t3Home: homes.t3 })
     const t3Version = getT3Version({ t3Home: homes.t3 })
     const origin = getT3RuntimeOrigin(homes.t3)
@@ -190,10 +241,12 @@ async function main() {
       },
       trust: trust.totals,
       mcp: mcp.discovered,
+      workbenches: workbenches.filter((w) => w.installed).map((w) => ({ id: w.id, running: w.running, writeMode: w.writeMode })),
       daemon: daemon.scheduler,
     }
     emit(report, asJson, (r) => {
-      console.log(`t3-wiskisync v${r.version} (${r.platform}, Node ${r.node})`)
+      console.log(`wiskisync / t3-wiskisync v${r.version} (${r.platform}, Node ${r.node})`)
+      console.log(`- Workbenches:  ${r.workbenches.map((w) => `${w.id}${w.running ? '*' : ''}`).join(', ')}`)
       console.log(`- T3 CLI:       ${r.t3.version || 'NOT FOUND'}`)
       console.log(`- T3 Backend:   ${r.t3.backendOrigin || 'not running'}`)
       console.log(`- T3 Projects:  ${r.t3.projectsCount}`)

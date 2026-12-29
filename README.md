@@ -4,34 +4,40 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-amber.svg)](LICENSE)
 [![Node.js >=22.13](https://img.shields.io/badge/node-%3E%3D22.13-brightgreen.svg)](package.json)
 
-Local-first, zero-dependency, zero-API-credit bridge that unifies **T3 Code**, **Claude Code**, **Codex**, **Antigravity**, and **OpenCode** into one coherent workspace on **Windows, macOS, and Linux**.
+Local-first, zero-dependency, zero-API-credit **universal N-to-N bridge & 2-layer shift handoff** connecting **Claude Code**, **Codex**, **Antigravity**, **OpenCode**, **T3 Code**, **Orca**, and any ADE on **Windows, macOS, and Linux**.
 
 ```mermaid
 flowchart LR
-  subgraph Agents["Local Coding Agents"]
-    CC["Claude Code<br/>~/.claude"]
-    CX["Codex<br/>~/.codex"]
-    AG["Antigravity<br/>~/.gemini"]
-    OC["OpenCode<br/>ACP"]
+  subgraph Sources["Any Agent or ADE"]
+    CC["Claude Code"]
+    CX["Codex"]
+    AG["Antigravity"]
+    OC["OpenCode"]
+    T3S["T3 Code"]
   end
 
-  BRIDGE["t3-wiskisync-bridge<br/>unify · merge · sync · trust · mcp"]
+  HUB["wiskisync / t3-wiskisync<br/>Canonical Hub (.wiskisync/)<br/>2-Layer Shift Handoff"]
 
-  T3["T3 Code<br/>1 Unified Project<br/>Tagged Threads per Agent"]
-  CTX["AGENT_CONTEXT.md<br/>Hidden via .git/info/exclude"]
+  subgraph Targets["Any Target Workbench"]
+    T3D["T3 Code (native CLI)"]
+    AGD["Antigravity (ConversationService API)"]
+    CLID["Claude / Codex CLI"]
+    ADE["Orca / Conductor / Superset / Portable"]
+  end
 
-  Agents <--> BRIDGE
-  BRIDGE --> T3
-  BRIDGE --> CTX
+  Sources <--> HUB
+  HUB --> Targets
 ```
 
-## What makes `t3-wiskisync-bridge` different
+## What makes `t3-wiskisync-bridge` (`wiskisync`) different
 
-Most session sync tools only import transcripts into T3 Code one way. **`t3-wiskisync-bridge`** solves the full multi-agent workflow:
+Most session sync tools only import transcripts one way into one UI. **`wiskisync` (`t3-wiskisync-bridge`)** uses a **Hub-and-Spoke canonical model** and a **2-Layer Shift Handoff** (compact high-signal brief + full archived transcript in `.wiskisync/threads/`) so you can switch between **any agent and any ADE** without losing memory or flooding the target model's context window:
 
 | Command | What it does |
 | --- | --- |
-| `t3-wiskisync doctor` | Checks T3 CLI (Windows Electron-as-Node `.asar` safe, no `cmd.exe`), backend status, projects, folder trust, MCP servers, and daemon status. |
+| `wiskisync detect` | Auto-detects installed & running agents/ADEs (**T3 Code**, **Antigravity**, **Claude Code**, **Codex**, **OpenCode**, **Orca**, **Cursor**, **Conductor**, **Superset**, and **Portable**). |
+| `wiskisync handoff --from <src> --to <dst>` | **2-layer N-to-N shift handoff**: writes a compact Layer-1 brief (`.wiskisync/handoff-latest.md`) + full canonical Layer-2 archive (`.wiskisync/threads/*.md` & `.json`) and delivers directly to **Antigravity** (native `ConversationService` API), **T3 Code**, **Codex / Claude CLI**, **Orca**, or **Portable**. |
+| `t3-wiskisync doctor` | Checks T3 CLI (Windows Electron-as-Node `.asar` safe, no `cmd.exe`), detected workbenches, backend status, projects, folder trust, MCP servers, and daemon status. |
 | `t3-wiskisync unify <dir1> [dir2 ...]` | Groups duplicated or split folders into **one single T3 Code project** (`t3 project add --track`) and imports both native (**Codex**, **Claude Code**) and ACP (**Antigravity**, **OpenCode**) conversations clearly labeled by agent. |
 | `t3-wiskisync threads [--project <dir>]` | Lists all conversations for a project across T3, Claude Code, Codex, and Antigravity with numbered refs (`codex:1`, `claude:1`, `agy:1`, `t3:1`). |
 | `t3-wiskisync merge [--threads <list> \| -i]` | Merges selected threads (or interactively with `-i`) chronologically into one clean agent-labeled handoff Markdown file, and with `--into-t3` opens it directly as a new native thread in T3 Code via `t3 thread start`. Original threads are never modified or deleted. |
@@ -50,6 +56,17 @@ Requires **Node.js 22.13+** (uses built-in `node:sqlite`, zero external `npm` de
 ```bash
 git clone https://github.com/elwiski/t3-wiskisync-bridge.git
 cd t3-wiskisync-bridge
+
+# Detect all installed agents & ADEs
+wiskisync detect
+
+# 2-Layer handoff from Codex -> Antigravity (dry-run, then apply)
+wiskisync handoff --from codex --to antigravity --project .
+wiskisync handoff --from codex --to antigravity --project . --apply
+
+# Hand off from Antigravity -> Codex, or all agents -> Orca / T3 / Portable
+wiskisync handoff --from antigravity --to codex --project . --apply
+wiskisync handoff --from all --to orca --project . --apply
 
 # Check your local setup (read-only)
 node bin/t3-wiskisync.mjs doctor
