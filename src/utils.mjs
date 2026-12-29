@@ -104,7 +104,7 @@ export function readHeadTailLines(filePath, headBytes = 96 * 1024, tailBytes = 2
 
 export function backupFile(filePath, backupDir) {
   if (!safeStat(filePath)?.isFile()) return null
-  const dir = backupDir || path.join(os.homedir(), '.t3-wisksync', 'backups')
+  const dir = backupDir || path.join(os.homedir(), '.t3-wiskisync', 'backups')
   fs.mkdirSync(dir, { recursive: true })
   const stamp = new Date().toISOString().replace(/[:.]/g, '-')
   const base = path.basename(filePath)
@@ -211,6 +211,6 @@ export function defaultHomes(overrides = {}) {
     claudeJson: overrides.claudeJson || path.join(home, '.claude.json'),
     codex: overrides.codex || process.env.CODEX_HOME || path.join(home, '.codex'),
     gemini: overrides.gemini || path.join(home, '.gemini'),
-    wisksync: overrides.wisksync || path.join(home, '.t3-wisksync'),
+    wiskisync: overrides.wiskisync || path.join(home, '.t3-wiskisync'),
   }
 }

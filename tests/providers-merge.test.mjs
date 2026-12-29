@@ -9,7 +9,7 @@ import { collectProjectThreads } from '../src/providers.mjs'
 import { defaultHomes, readHeadTailLines } from '../src/utils.mjs'
 
 function setupSyntheticWorkspace() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wisksync-merge-'))
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wiskisync-merge-'))
   const repoA = path.join(root, 'my-app')
   const repoB = path.join(root, 'my-app-old')
   fs.mkdirSync(path.join(repoA, '.git', 'info'), { recursive: true })
@@ -22,7 +22,7 @@ function setupSyntheticWorkspace() {
     claudeJson: path.join(root, '.claude.json'),
     codex: path.join(root, '.codex'),
     gemini: path.join(root, '.gemini'),
-    wisksync: path.join(root, '.t3-wisksync'),
+    wiskisync: path.join(root, '.t3-wiskisync'),
   })
 
   // Synthetic Codex session in repoA
@@ -159,16 +159,16 @@ test('collectProjectThreads and mergeThreads unify Codex, Claude, and T3/Antigra
     assert.equal(applied.selectedCount, 2)
     assert.equal(fs.existsSync(applied.outputFile), true)
 
-    // Verify .git/info/exclude hides .t3-wisksync/
+    // Verify .git/info/exclude hides .t3-wiskisync/
     const exclude = fs.readFileSync(path.join(repoA, '.git', 'info', 'exclude'), 'utf8')
-    assert.match(exclude, /\.t3-wisksync\//)
+    assert.match(exclude, /\.t3-wiskisync\//)
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }
 })
 
 test('readHeadTailLines safely reads large files without loading middle bytes', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wisksync-large-'))
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wiskisync-large-'))
   try {
     const bigFile = path.join(dir, 'huge.jsonl')
     const headLine = '{"first":true}\n'

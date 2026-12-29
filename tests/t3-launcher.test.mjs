@@ -61,7 +61,7 @@ test('parseWindowsShim handles standalone and T3 Desktop Electron-as-Node shims 
 })
 
 test('getT3RuntimeOrigin allows loopback origins and rejects remote hosts', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wisksync-origin-'))
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wiskisync-origin-'))
   try {
     const ud = path.join(dir, 'userdata')
     fs.mkdirSync(ud, { recursive: true })

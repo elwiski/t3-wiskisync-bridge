@@ -82,7 +82,7 @@ export async function unifyProject({
   const client = new T3BridgeClient(homes.t3)
   let importSummary = null
   try {
-    await client.open({ write: true, label: 't3-wisksync-unify' })
+    await client.open({ write: true, label: 't3-wiskisync-unify' })
     importSummary = await client.importAllForProject(target.projectId, target.workspaceRoot, {
       trackedFolders: trackedDirs,
       includeAcp,

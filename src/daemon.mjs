@@ -5,16 +5,16 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defaultHomes, safeStat } from './utils.mjs'
 
-const TASK_NAME = 'T3WiskSyncAuto'
-const LAUNCHD_LABEL = 'dev.elwiski.t3-wisksync'
+const TASK_NAME = 'T3WiskiSyncAuto'
+const LAUNCHD_LABEL = 'dev.elwiski.t3-wiskisync'
 
 function cliEntryPath() {
   const here = path.dirname(fileURLToPath(import.meta.url))
-  return path.resolve(here, '..', 'bin', 't3-wisksync.mjs')
+  return path.resolve(here, '..', 'bin', 't3-wiskisync.mjs')
 }
 
 export function daemonStatus({ homes = defaultHomes() } = {}) {
-  const logFile = path.join(homes.wisksync, 'last-sync.log')
+  const logFile = path.join(homes.wiskisync, 'last-sync.log')
   const logs = safeStat(logFile)?.isFile()
     ? fs.readFileSync(logFile, 'utf8').split(/\r?\n/).filter(Boolean).slice(-12)
     : []
@@ -46,7 +46,7 @@ export function daemonStatus({ homes = defaultHomes() } = {}) {
     }
   } else {
     const cron = spawnSync('crontab', ['-l'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
-    const hasCron = cron.status === 0 && cron.stdout.includes('t3-wisksync')
+    const hasCron = cron.status === 0 && cron.stdout.includes('t3-wiskisync')
     scheduler = {
       platform: process.platform,
       installed: hasCron,
@@ -58,12 +58,12 @@ export function daemonStatus({ homes = defaultHomes() } = {}) {
 }
 
 export function enableDaemon({ intervalMinutes = 10, homes = defaultHomes() } = {}) {
-  fs.mkdirSync(homes.wisksync, { recursive: true })
+  fs.mkdirSync(homes.wiskisync, { recursive: true })
   const entry = cliEntryPath()
   const nodeExe = process.execPath
 
   if (process.platform === 'win32') {
-    const vbsPath = path.join(homes.wisksync, 'run-hidden.vbs')
+    const vbsPath = path.join(homes.wiskisync, 'run-hidden.vbs')
     const cmd = `"${nodeExe}" "${entry}" sync --from-t3 --import-t3 --apply`
     const vbs = [
       'Set sh = CreateObject("WScript.Shell")',

@@ -21,8 +21,8 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: node --test "tests/*.test.mjs"
-      - run: node bin/t3-wisksync.mjs --version
-      - run: node bin/t3-wisksync.mjs --help
+      - run: node bin/t3-wiskisync.mjs --version
+      - run: node bin/t3-wiskisync.mjs --help
 
   bun:
     runs-on: ubuntu-latest

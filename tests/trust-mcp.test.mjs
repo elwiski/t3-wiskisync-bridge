@@ -8,7 +8,7 @@ import { syncTrustedFolders } from '../src/trust-sync.mjs'
 import { defaultHomes } from '../src/utils.mjs'
 
 test('syncTrustedFolders merges Claude and Codex trust lists with backups and idempotency', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wisksync-trust-'))
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wiskisync-trust-'))
   const projA = path.join(root, 'alpha')
   const projB = path.join(root, 'beta')
   fs.mkdirSync(projA, { recursive: true })
@@ -21,7 +21,7 @@ test('syncTrustedFolders merges Claude and Codex trust lists with backups and id
     claudeJson: path.join(root, '.claude.json'),
     codex: path.join(root, '.codex'),
     gemini: path.join(root, '.gemini'),
-    wisksync: path.join(root, '.t3-wisksync'),
+    wiskisync: path.join(root, '.t3-wiskisync'),
   })
 
   try {
@@ -59,7 +59,7 @@ test('syncTrustedFolders merges Claude and Codex trust lists with backups and id
 })
 
 test('syncMcpServers translates HTTP and stdio servers across JSON and TOML while redacting secrets', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wisksync-mcp-'))
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wiskisync-mcp-'))
   const homes = defaultHomes({
     home: root,
     t3: path.join(root, '.t3'),
@@ -67,7 +67,7 @@ test('syncMcpServers translates HTTP and stdio servers across JSON and TOML whil
     claudeJson: path.join(root, '.claude.json'),
     codex: path.join(root, '.codex'),
     gemini: path.join(root, '.gemini'),
-    wisksync: path.join(root, '.t3-wisksync'),
+    wiskisync: path.join(root, '.t3-wiskisync'),
   })
 
   try {

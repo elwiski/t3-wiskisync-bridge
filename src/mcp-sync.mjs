@@ -239,7 +239,7 @@ export function syncMcpServers({
 
   const backups = []
   if (apply) {
-    const backupDir = path.join(homes.wisksync, 'backups')
+    const backupDir = path.join(homes.wiskisync, 'backups')
 
     if (addToClaude.length > 0) {
       let data = {}

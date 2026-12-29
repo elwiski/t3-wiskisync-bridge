@@ -12,7 +12,7 @@ import {
 import { defaultHomes } from '../src/utils.mjs'
 
 test('runContextSync generates AGENT_CONTEXT.md and excludes it in .git/info/exclude', async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wisksync-ctx-'))
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wiskisync-ctx-'))
   const repo = path.join(root, 'demo-repo')
   fs.mkdirSync(path.join(repo, '.git', 'info'), { recursive: true })
   const homes = defaultHomes({
@@ -22,7 +22,7 @@ test('runContextSync generates AGENT_CONTEXT.md and excludes it in .git/info/exc
     claudeJson: path.join(root, '.claude.json'),
     codex: path.join(root, '.codex'),
     gemini: path.join(root, '.gemini'),
-    wisksync: path.join(root, '.t3-wisksync'),
+    wiskisync: path.join(root, '.t3-wiskisync'),
   })
 
   try {
@@ -44,7 +44,7 @@ test('runContextSync generates AGENT_CONTEXT.md and excludes it in .git/info/exc
 })
 
 test('setupGlobalRules and uninstallGlobalRules preserve existing user rules cleanly', () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wisksync-rules-'))
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wiskisync-rules-'))
   const homes = defaultHomes({
     home: root,
     t3: path.join(root, '.t3'),
@@ -52,7 +52,7 @@ test('setupGlobalRules and uninstallGlobalRules preserve existing user rules cle
     claudeJson: path.join(root, '.claude.json'),
     codex: path.join(root, '.codex'),
     gemini: path.join(root, '.gemini'),
-    wisksync: path.join(root, '.t3-wisksync'),
+    wiskisync: path.join(root, '.t3-wiskisync'),
   })
 
   try {
@@ -62,13 +62,13 @@ test('setupGlobalRules and uninstallGlobalRules preserve existing user rules cle
 
     const dry = setupGlobalRules({ apply: false, homes })
     assert.equal(dry.mode, 'dry-run')
-    assert.doesNotMatch(fs.readFileSync(claudeMd, 'utf8'), /t3-wisksync:start/)
+    assert.doesNotMatch(fs.readFileSync(claudeMd, 'utf8'), /t3-wiskisync:start/)
 
     const applied = setupGlobalRules({ apply: true, homes })
     assert.equal(applied.mode, 'apply')
     const afterInstall = fs.readFileSync(claudeMd, 'utf8')
     assert.match(afterInstall, /My Personal Rules/)
-    assert.match(afterInstall, /t3-wisksync:start/)
+    assert.match(afterInstall, /t3-wiskisync:start/)
 
     // Second run is idempotent
     const second = setupGlobalRules({ apply: true, homes })
@@ -79,7 +79,7 @@ test('setupGlobalRules and uninstallGlobalRules preserve existing user rules cle
     assert.equal(removed.changes.every((c) => c.action === 'remove'), true)
     const afterRemove = fs.readFileSync(claudeMd, 'utf8')
     assert.match(afterRemove, /My Personal Rules/)
-    assert.doesNotMatch(afterRemove, /t3-wisksync:start/)
+    assert.doesNotMatch(afterRemove, /t3-wiskisync:start/)
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }

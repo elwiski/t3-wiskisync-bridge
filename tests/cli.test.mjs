@@ -5,7 +5,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const BIN = path.join(ROOT, 'bin', 't3-wisksync.mjs')
+const BIN = path.join(ROOT, 'bin', 't3-wiskisync.mjs')
 
 function runCli(...args) {
   return spawnSync(process.execPath, [BIN, ...args], {
@@ -21,7 +21,7 @@ test('CLI --version and --help exit cleanly', () => {
 
   const h = runCli('--help')
   assert.equal(h.status, 0)
-  assert.match(h.stdout, /t3-wisksync/)
+  assert.match(h.stdout, /t3-wiskisync/)
   assert.match(h.stdout, /merge/)
   assert.match(h.stdout, /unify/)
 })

@@ -15,10 +15,10 @@ import { defaultHomes, displayPath } from '../src/utils.mjs'
 const PKG_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json')
 const PKG = JSON.parse(fs.readFileSync(PKG_PATH, 'utf8'))
 
-const HELP = `t3-wisksync v${PKG.version} — Cross-agent workspace, thread, trust & MCP bridge for T3 Code
+const HELP = `t3-wiskisync v${PKG.version} — Cross-agent workspace, thread, trust & MCP bridge for T3 Code
 
 Usage:
-  t3-wisksync <command> [options]
+  t3-wiskisync <command> [options]
 
 Commands:
   doctor                          Verify T3 CLI, backend, projects, trust & MCP stores
@@ -40,13 +40,13 @@ Common flags:
   --help, -h                      Show this help text
 
 Examples:
-  t3-wisksync doctor
-  t3-wisksync unify --title "My App" ./main-repo ./old-copy --apply
-  t3-wisksync threads --project .
-  t3-wisksync merge --project . --threads codex:1,claude:1,agy:1 --into-t3 --apply
-  t3-wisksync sync --from-t3 --import-t3 --apply
-  t3-wisksync trust --apply
-  t3-wisksync mcp --apply
+  t3-wiskisync doctor
+  t3-wiskisync unify --title "My App" ./main-repo ./old-copy --apply
+  t3-wiskisync threads --project .
+  t3-wiskisync merge --project . --threads codex:1,claude:1,agy:1 --into-t3 --apply
+  t3-wiskisync sync --from-t3 --import-t3 --apply
+  t3-wiskisync trust --apply
+  t3-wiskisync mcp --apply
 `
 
 function parseCliArgs(argv) {
@@ -156,7 +156,7 @@ async function main() {
       daemon: daemon.scheduler,
     }
     emit(report, asJson, (r) => {
-      console.log(`t3-wisksync v${r.version} (${r.platform}, Node ${r.node})`)
+      console.log(`t3-wiskisync v${r.version} (${r.platform}, Node ${r.node})`)
       console.log(`- T3 CLI:      ${r.t3.version || 'NOT FOUND'}`)
       console.log(`- T3 Backend:  ${r.t3.backendOrigin || 'not running'}`)
       console.log(`- T3 Projects: ${r.t3.projectsCount}`)
@@ -349,7 +349,7 @@ async function main() {
     return
   }
 
-  throw new Error(`Unknown command: "${cmd}". Run "t3-wisksync --help" for usage.`)
+  throw new Error(`Unknown command: "${cmd}". Run "t3-wiskisync --help" for usage.`)
 }
 
 main().catch((err) => {

@@ -17,7 +17,7 @@ export class T3BridgeClient {
     this.pending = new Map()
   }
 
-  async open({ write = false, label = 't3-wisksync-bridge', ttl = '15m' } = {}) {
+  async open({ write = false, label = 't3-wiskisync-bridge', ttl = '15m' } = {}) {
     const origin = getT3RuntimeOrigin(this.t3Home)
     if (!origin) {
       throw new Error('T3 Code backend is not running (no loopback server-runtime.json found).')

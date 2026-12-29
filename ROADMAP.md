@@ -1,4 +1,4 @@
-# Roadmap and Architecture (`t3-wisksync`)
+# Roadmap and Architecture (`t3-wiskisync`)
 
 ## Goals
 
@@ -51,13 +51,24 @@ Build a clean, cross-platform (Windows, macOS, Linux), zero-dependency open-sour
 
 ---
 
-## v0.2 — Unified MCP Configuration Sync (`sync-mcp`)
+## v0.2 — Unified MCP Configuration Sync (`sync-mcp`) *(implemented)*
 
 - Read/write neutral MCP server definitions (stdio + HTTP/SSE) and sync across:
   - Claude Code (`~/.claude.json` `mcpServers`)
   - Antigravity (`~/.gemini/config/mcp_config.json` `mcpServers`)
   - Codex (`~/.codex/config.toml` `[mcp_servers.*]`)
 - Dry-run preview by default, automatic config backups, and redaction of tokens/headers in all terminal output and logs.
+
+---
+
+## v0.3 — Plan- & Strength-Aware Multi-Agent Workflow Recommender *(next exploration)*
+
+Explore integrating an optional workflow recommendation & generation layer (either as `t3-wiskisync workflow suggest` or a companion tool) tailored to each user's active T3 Code providers and subscription plans:
+
+- **Auto-detect active providers from T3 Code (`settings.json`):** identify which flat-rate subscriptions the user actually has configured (e.g., Claude Pro/Max, ChatGPT Plus/Pro / Codex, Google AI / Antigravity, OpenCode).
+- **Versioned capability matrix (`profiles/workflows.json`):** community-updatable JSON profile mapping current model/agent strengths (e.g., UI/design & broad exploration, deep architecture & coding, focused refactors/tests/code review) so recommendations stay fresh across model releases.
+- **Quota-aware handoff routing:** suggest multi-step T3 Code workflows (`t3 workflow`) that split work across the user's flat-rate subscriptions to get the best strength at each step while avoiding burning through any single provider's rate limit.
+- **Seamless handoff integration:** connect recommended workflow steps directly with `t3-wiskisync merge` and `AGENT_CONTEXT.md` so each agent receives clean prior context automatically.
 
 ---
 
